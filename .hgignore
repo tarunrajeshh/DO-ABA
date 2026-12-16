@@ -1,0 +1,10 @@
+syntax: glob
+.gradle/
+build/
+*.log
+build/libs/*.jar
+.idea/
+
+.git/
+.hg/
+
