@@ -1,74 +1,126 @@
 # Roomly — Room Booking and Seat Reservation
 
-Roomly is a simple web app for browsing rooms, selecting seats, and creating or cancelling reservations. It is built for a local Windows demonstration.
-
-## Features
-
-- Browse room details, capacity, availability, and price per seat.
-- Register and sign in with a customer or demo administrator account.
-- Select available seats and see the total booking price.
-- Create bookings with a reference, view bookings, and cancel them.
-- Add, edit, and delete rooms in the admin dashboard.
-- Validate seat availability on the backend to reject conflicting bookings.
+Roomly is a small Windows web application for browsing rooms, choosing seats, making and cancelling bookings, and viewing bookings as an administrator. Its DevOps demonstration uses Mercurial, TeamCity, PowerShell, and Netdata.
 
 ## Technology
 
-- Java 21, Spring Boot, Spring Data MongoDB
-- HTML, CSS, JavaScript, Bootstrap
-- MongoDB Community Server
-- Gradle Wrapper
+- Java 21 and Spring Boot
+- Spring Data MongoDB with MongoDB Community Server
+- HTML, CSS, JavaScript, and Bootstrap
+- Gradle Wrapper (no Maven)
+- Mercurial for the TeamCity source repository
+- TeamCity for the local CI/CD build chain
+- PowerShell for local deployment
+- Netdata for Windows host monitoring
 
-## Run locally on Windows
+## Start Roomly after a cold start
 
-Prerequisites: JDK 21 and MongoDB Community Server. Start the MongoDB service first. Open PowerShell in the project folder, ensure `java -version` reports Java 21, then run:
+### 1. Start services
+
+Open **PowerShell as Administrator**. MongoDB is required to run Roomly. Start TeamCity, its build agent, and Netdata as well when demonstrating the full pipeline:
 
 ```powershell
+$services = 'MongoDB', 'TeamCity', 'TCBuildAgent', 'Netdata'
+Get-Service -Name $services -ErrorAction SilentlyContinue
+foreach ($name in $services) {
+    $service = Get-Service -Name $name -ErrorAction SilentlyContinue
+    if ($service -and $service.Status -ne 'Running') {
+        Start-Service -Name $name
+    }
+}
+```
+
+### 2. Run the web app
+
+Open a regular PowerShell window in the project folder. Check whether port 8080 is already occupied before starting another app process:
+
+```powershell
+Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue
+```
+
+If Roomly is already available at `http://localhost:8080`, use it. If another program owns that port, do not stop an unknown process; run the source copy on port 8081 instead.
+
+When port 8080 is free, set `JAVA_HOME` to the installed JDK 21 under your Windows user profile, then start Roomly:
+
+```powershell
+Set-Location '<path-to-your-Roomly-project>'
+$env:JAVA_HOME = '<path-to-your-JDK-21>'
+$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 .\gradlew.bat bootRun
 ```
 
-Open [http://localhost:8080](http://localhost:8080). Keep the PowerShell window open while using the app; press `Ctrl+C` to stop it. MongoDB stores bookings and user accounts between app runs. Demo login sessions expire when the application restarts.
+For port 8081, use:
 
-To build and run tests:
+```powershell
+.\gradlew.bat bootRun --args='--server.port=8081'
+```
+
+Keep that PowerShell window open while using the app. Press **Ctrl+C** there to stop the foreground app. The project uses MongoDB at `localhost:27017` by default.
+
+### 3. Use TeamCity deployment
+
+For the DevOps demonstration, start TeamCity and its build agent, then trigger the `05 Deploy` configuration as described in [the pipeline guide](docs/TEAMCITY_PIPELINE.md). A successful deployment runs Roomly at `http://localhost:8080`.
+
+## Demo accounts
+
+Copy one of these accounts into the sign-in form:
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Administrator | `admin@roombook.local` | `admin123` |
+| Customer 1 | `demo1@roombook.local` | `RoomlyDemo123!` |
+| Customer 2 | `demo2@roombook.local` | `RoomlyDemo456!` |
+
+These are local classroom demonstration accounts, not credentials for real services. The app seeds them when it starts if they are not already present.
+
+## Use the web app
+
+### Customer walkthrough
+
+1. Browse the five sample rooms and review their location, category, capacity, available seats, and price.
+2. Choose a room, then select one or more available seats in the visual layout.
+3. Review the selected seat numbers and total price, then confirm the booking.
+4. Show the generated booking reference and the booking under **My bookings**.
+5. Cancel a confirmed booking to release its seats.
+6. Log out before switching demo accounts.
+
+### Administrator walkthrough
+
+1. Sign in with the administrator account above.
+2. Open the admin dashboard to view room availability and bookings.
+3. Add or remove rooms using the dashboard controls.
+
+New customer accounts can be created from the sign-in form. Authentication is intentionally simple for this local academic demo.
+
+## DevOps demonstration
+
+The end-to-end flow is:
+
+**Mercurial commit → TeamCity build chain → Gradle tests and JAR → PowerShell deployment → Roomly → Netdata**
+
+1. Make a small project change and commit it with Mercurial.
+2. TeamCity's VCS trigger on `05 Deploy` detects the change and starts the five-stage chain.
+3. Confirm Checkout, Compile, Test, and Package pass and the JAR is published.
+4. Confirm PowerShell deploys the JAR and the health check passes.
+5. Open Roomly at `http://localhost:8080` and Netdata at `http://localhost:19999`.
+
+See [docs/TEAMCITY_PIPELINE.md](docs/TEAMCITY_PIPELINE.md) for the stages, dependencies, artifact rule, and where to view the visual chain. The active TeamCity configurations are stored in the local TeamCity server UI; this repository documents them. GitHub is a sharing mirror only. Mercurial remains the VCS watched by TeamCity.
+
+## Build and tests
+
+From the project folder, use the Gradle Wrapper:
 
 ```powershell
 .\gradlew.bat clean build
 ```
 
-The executable JAR is generated under `build\libs`.
+The executable JAR is produced under `build\libs`. Meaningful backend tests cover authentication, room retrieval, booking creation and cancellation, seat availability, and double-booking prevention.
 
-## Demo accounts
+## Local addresses
 
-| Role | Email | Password |
-| --- | --- | --- |
-| Admin | `admin@roombook.local` | `admin123` |
-| Customer | `demo1@roombook.local` | `RoomlyDemo123!` |
-| Customer | `demo2@roombook.local` | `RoomlyDemo456!` |
+- Roomly: `http://localhost:8080`
+- TeamCity: `http://localhost:8111`
+- Netdata: `http://localhost:19999`
+- MongoDB: `mongodb://localhost:27017/room_booking`
 
-These sample accounts are seeded for local classroom demonstrations only. Do not reuse these passwords.
-
-## DevOps demonstration
-
-The original local pipeline uses:
-
-**Mercurial → TeamCity → PowerShell → Netdata**
-
-- Mercurial tracks the local project revisions.
-- TeamCity checks the Mercurial repository, builds and tests with Gradle, and stores the JAR artifact.
-- TeamCity runs `deployment/deploy.ps1` to deploy the JAR locally on Windows and verify the application responds.
-- Netdata displays host metrics at [http://localhost:19999](http://localhost:19999).
-
-This GitHub repository is a shareable copy. It is not connected to the local TeamCity configuration; commits here do not trigger that local build.
-
-## Project structure
-
-```text
-src/                  Spring Boot application and web UI
-gradle/wrapper/       Gradle Wrapper files
-deployment/           PowerShell deployment script
-build.gradle          Gradle build and dependencies
-settings.gradle       Gradle project settings
-```
-
-## Scope
-
-This is a local academic demonstration, not a production booking service. Login sessions are held in memory, and the app is intended to run on a trusted local machine.
+This project is intended for a local academic demonstration, not public production hosting.
